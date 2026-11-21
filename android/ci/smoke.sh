@@ -15,8 +15,9 @@ shot() {   # name, then pref key=value pairs
         echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>"
         echo "<map>"
         echo "  <boolean name=\"FollowLocation\" value=\"false\" />"
-        echo "  <string name=\"Latitude\">47.42</string><string name=\"Longitude\">-120.29</string>"
-        echo "  <string name=\"PlaceName\">East Wenatchee</string>"
+        # Greenwich: the emulator's clock is UTC, so "night" there is night here
+        echo "  <string name=\"Latitude\">51.48</string><string name=\"Longitude\">0.0</string>"
+        echo "  <string name=\"PlaceName\">Greenwich</string>"
         for kv in "$@"; do
             k=${kv%%=*}; v=${kv#*=}
             if [[ $v == true || $v == false ]]; then echo "  <boolean name=\"$k\" value=\"$v\" />"
