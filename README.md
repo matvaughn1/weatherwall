@@ -6,7 +6,8 @@ the glass, snow, rolling fog and thunderstorms from
 [Open-Meteo](https://open-meteo.com/), plus holiday decorations, string lights
 and fireworks on New Year's Eve and the 4th of July.
 
-Runs on **KDE Plasma 6** (as a wallpaper plugin), **Windows 10/11** and **macOS 12+**.
+Runs on **KDE Plasma 6** (as a wallpaper plugin), **Windows 10/11**, **macOS 12+**
+and **Android 8+** (as a live wallpaper).
 
 ## Install
 
@@ -39,6 +40,20 @@ Download `LiveWeather-<version>-KDE-Plasma.zip`, then either
 
 Then choose **Live Weather** as the wallpaper type. Each screen has its own settings.
 
+### Android
+1. On the phone, download `LiveWeather-<version>-Android.apk` and open it. Android
+   will ask you to allow installs from your browser or file manager the first time.
+   (It's about 240 MB: the whole photo library is inside.)
+2. Open **Live Weather** and tap **Set as wallpaper**. Choose home screen, or home
+   and lock screen.
+3. It follows your location by default. Allow location access when asked for the
+   best result; otherwise it uses your internet connection's city, which on mobile
+   data can be far off.
+
+Phones are tall, so you see the middle of each photo. If your launcher scrolls the
+wallpaper between home screen pages, the view pans across the photo as you swipe.
+The wallpaper stops drawing whenever it's hidden, to save battery.
+
 ## Settings
 
 Location (search by town), °F/°C, real photos or the drawn village, how often the
@@ -54,6 +69,12 @@ weather, time of day or holiday.
   QML from `package/`. `cmake -S app -B app/build && cmake --build app/build`,
   then `"app/build/Live Weather" --window` to try it in a window.
   Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
+- **Android:** `android/` is a native Kotlin + OpenGL ES 3 port. It runs the same
+  shaders (`android/build_shaders.sh` converts them to GLSL ES with `qsb`; the
+  results are committed) and the same photo library, which is copied in at build
+  time. `cd android && ./gradlew assembleDebug` (needs the Android SDK and JDK 17+).
+  `.github/workflows/android.yml` builds it on every push and runs it on an
+  emulator, keeping screenshots of a few weather presets.
 - **Photo tools** (`tools/`, Linux, optional): Python with `torch`, `transformers`,
   `numpy` and `pillow`. `analyze.py` makes the depth/sky/ground maps for a photo
   (Depth Anything V2 + SegFormer); `fetch_online.py` pulls more public-domain
