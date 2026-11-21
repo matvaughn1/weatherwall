@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.LiveWeather" parent="Theme.AppCompat.DayNight.DarkActionBar">
+        <item name="colorPrimary">#2B5C8A</item>
+        <item name="colorAccent">#F2A541</item>
+    </style>
+</resources>

@@ -3,6 +3,7 @@
 #   Linux    LiveWeather-<ver>-KDE-Plasma.zip   (the Plasma 6 wallpaper plugin)
 #   Windows  LiveWeather-<ver>-Windows-Setup.exe + portable zip
 #   macOS    LiveWeather-<ver>-macOS.dmg        (Apple silicon and Intel)
+#   Android  LiveWeather-<ver>-Android.apk      (live wallpaper; sideload)
 name: release
 
 on:
@@ -119,8 +120,42 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: macos, path: "LiveWeather-*-macOS.dmg", compression-level: 0 }
 
+  android:
+    needs: shaders
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.shaders.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Signing key
+        # one fixed key (repository secret) so each release installs over the last
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::no ANDROID_KEYSTORE_B64 secret: the APK is debug-signed and won't update an earlier install"
+          fi
+      - name: Build
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          code=$(python3 -c "v='$VERSION'.split('.'); print(int(v[0])*10000+int(v[1])*100+int(v[2]))")
+          ./gradlew --no-daemon assembleRelease -PversionName="$VERSION" -PversionCode="$code"
+          cp app/build/outputs/apk/release/app-release.apk "../LiveWeather-$VERSION-Android.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: "LiveWeather-*-Android.apk", compression-level: 0 }
+
   release:
-    needs: [shaders, windows, macos]
+    needs: [shaders, windows, macos, android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
@@ -132,6 +167,8 @@ jobs:
         with: { name: windows, path: dist }
       - uses: actions/download-artifact@v4
         with: { name: macos, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: android, path: dist }
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*

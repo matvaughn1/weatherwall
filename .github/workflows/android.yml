@@ -1,0 +1,25 @@
+# Builds the Android live wallpaper on every push that touches it, and keeps
+# the APK as a downloadable artifact (Actions tab → the run → Artifacts).
+name: android
+
+on:
+  push:
+    paths: ["android/**", "package/contents/photos/**", "shaders/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveWeather-Android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          compression-level: 0

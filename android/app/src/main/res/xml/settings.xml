@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <Preference app:key="SetWallpaper" app:title="Set as wallpaper"
+        app:summary="Opens the system wallpaper picker with Live Weather selected" />
+
+    <PreferenceCategory app:title="Location">
+        <SwitchPreferenceCompat app:key="FollowLocation" app:defaultValue="true"
+            app:title="Follow my current location"
+            app:summary="Uses your phone's location if you allow it, otherwise your internet connection's" />
+        <Preference app:key="UseHere" app:title="Use my location now" />
+        <EditTextPreference app:key="FindPlace" app:title="Find a place"
+            app:summary="Search for a city by name" app:dialogTitle="City name" app:persistent="false" />
+        <Preference app:key="PlaceInfo" app:title="Location" app:selectable="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Display">
+        <SwitchPreferenceCompat app:key="Fahrenheit" app:defaultValue="true" app:title="Fahrenheit" />
+        <SwitchPreferenceCompat app:key="ShowInfo" app:defaultValue="true" app:title="Show temperature and conditions" />
+        <ListPreference app:key="SceneMode" app:defaultValue="photos" app:title="Scene"
+            app:entries="@array/scene_labels" app:entryValues="@array/scene_keys" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="PhotoChange" app:defaultValue="twice" app:title="Change the view"
+            app:entries="@array/change_labels" app:entryValues="@array/change_keys" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="Places" app:defaultValue="mix" app:title="Places"
+            app:entries="@array/places_labels" app:entryValues="@array/places_keys" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="LiveSky" app:defaultValue="true"
+            app:title="Live clouds in sunny photos" app:summary="Swap a photo's sunny sky for the live clouds when it's overcast" />
+        <SwitchPreferenceCompat app:key="ScrollPhoto" app:defaultValue="true"
+            app:title="Pan with home screen pages" app:summary="If your launcher scrolls the wallpaper, slide across the photo" />
+        <ListPreference app:key="RefreshMinutes" app:defaultValue="10" app:title="Refresh the weather every"
+            app:entries="@array/refresh_labels" app:entryValues="@array/refresh_keys" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Lights and decorations">
+        <SwitchPreferenceCompat app:key="ShowPatio" app:defaultValue="true" app:title="Patio string lights" />
+        <ListPreference app:key="PatioStyle" app:defaultValue="auto" app:title="Show lights on" app:dependency="ShowPatio"
+            app:entries="@array/patio_labels" app:entryValues="@array/patio_keys" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="LightsPower" app:defaultValue="auto" app:title="String lights" app:dependency="ShowPatio"
+            app:entries="@array/power_labels" app:entryValues="@array/power_keys" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="LightsColour" app:defaultValue="auto" app:title="Light colour" app:dependency="ShowPatio"
+            app:entries="@array/colour_labels" app:entryValues="@array/colour_keys" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="Decorations" app:defaultValue="always" app:title="Decorations"
+            app:entries="@array/decor_labels" app:entryValues="@array/decor_keys" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Preview">
+        <ListPreference app:key="PreviewCondition" app:defaultValue="auto" app:title="Preview weather"
+            app:entries="@array/pcond_labels" app:entryValues="@array/pcond_keys" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="PreviewTime" app:defaultValue="auto" app:title="Preview time"
+            app:entries="@array/ptime_labels" app:entryValues="@array/ptime_keys" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="PreviewHoliday" app:defaultValue="auto" app:title="Preview holiday"
+            app:entries="@array/phol_labels" app:entryValues="@array/phol_keys" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="About">
+        <Preference app:key="About" app:selectable="false"
+            app:summary="Weather from Open-Meteo. Photos are public domain (see CREDITS.md on GitHub). Location by ipapi.co / ipwho.is when the phone's own isn't available." />
+    </PreferenceCategory>
+</PreferenceScreen>

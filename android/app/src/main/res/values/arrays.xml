@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the same choices (and keys) as the desktop settings -->
+<resources>
+    <string-array name="scene_labels"><item>Real photos with live weather</item><item>Drawn village and patio</item></string-array>
+    <string-array name="scene_keys"><item>photos</item><item>drawn</item></string-array>
+
+    <string-array name="change_labels">
+        <item>At sunrise and sunset (weather changes the same view)</item>
+        <item>Once a day (same view all day, relit at night)</item>
+        <item>Whenever the weather changes</item></string-array>
+    <string-array name="change_keys"><item>twice</item><item>daily</item><item>weather</item></string-array>
+
+    <string-array name="places_labels"><item>A mix</item><item>Towns and back yards</item><item>Nature (mountains, lakes, forests)</item></string-array>
+    <string-array name="places_keys"><item>mix</item><item>towns</item><item>nature</item></string-array>
+
+    <string-array name="patio_labels">
+        <item>Town and back yard views only</item><item>Every view (wild ones too)</item>
+        <item>Every view, with the patio railing and eave</item></string-array>
+    <string-array name="patio_keys"><item>auto</item><item>lights</item><item>full</item></string-array>
+
+    <string-array name="power_labels"><item>Auto (on after dusk)</item><item>Always on</item><item>Off</item></string-array>
+    <string-array name="power_keys"><item>auto</item><item>on</item><item>off</item></string-array>
+
+    <string-array name="colour_labels">
+        <item>Auto (warm white, holiday colours on holidays)</item><item>Multicolour</item>
+        <item>Random (new colours with each new view)</item><item>Warm white</item><item>Cool white</item>
+        <item>Red</item><item>Orange</item><item>Yellow</item><item>Green</item><item>Blue</item><item>Purple</item><item>Pink</item></string-array>
+    <string-array name="colour_keys">
+        <item>auto</item><item>multi</item><item>random</item><item>warm</item><item>white</item><item>red</item>
+        <item>orange</item><item>yellow</item><item>green</item><item>blue</item><item>purple</item><item>pink</item></string-array>
+
+    <string-array name="decor_labels"><item>Always (the next holiday\'s between holidays)</item><item>Only around holidays</item><item>Off</item></string-array>
+    <string-array name="decor_keys"><item>always</item><item>auto</item><item>off</item></string-array>
+
+    <string-array name="refresh_labels"><item>5 minutes</item><item>10 minutes</item><item>15 minutes</item><item>30 minutes</item><item>1 hour</item></string-array>
+    <string-array name="refresh_keys"><item>5</item><item>10</item><item>15</item><item>30</item><item>60</item></string-array>
+
+    <string-array name="pcond_labels">
+        <item>Live (auto)</item><item>Clear</item><item>Partly cloudy</item><item>Overcast</item><item>Fog</item>
+        <item>Rain</item><item>Snow</item><item>Thunderstorm</item></string-array>
+    <string-array name="pcond_keys"><item>auto</item><item>clear</item><item>partly</item><item>cloudy</item><item>fog</item><item>rain</item><item>snow</item><item>storm</item></string-array>
+
+    <string-array name="ptime_labels"><item>Live (auto)</item><item>Day</item><item>Sunset</item><item>Night</item></string-array>
+    <string-array name="ptime_keys"><item>auto</item><item>day</item><item>dusk</item><item>night</item></string-array>
+
+    <string-array name="phol_labels">
+        <item>Live (auto)</item><item>None</item><item>Christmas</item><item>New Year\'s Eve</item><item>Halloween</item>
+        <item>Oktoberfest</item><item>Thanksgiving</item><item>4th of July</item><item>Valentine\'s Day</item>
+        <item>St. Patrick\'s Day</item><item>Easter</item></string-array>
+    <string-array name="phol_keys">
+        <item>auto</item><item>none</item><item>christmas</item><item>newyear</item><item>halloween</item><item>oktoberfest</item>
+        <item>thanksgiving</item><item>july4</item><item>valentine</item><item>stpatrick</item><item>easter</item></string-array>
+</resources>
