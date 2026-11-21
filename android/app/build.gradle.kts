@@ -5,7 +5,7 @@ plugins {
 
 // The photo library is shared with the desktop wallpaper: copy it into the
 // APK's assets at build time instead of keeping a second copy in git.
-val photoAssets = layout.buildDirectory.dir("generated/photoAssets")
+val photoAssets = layout.buildDirectory.dir("generated/photoAssets").get().asFile
 val copyPhotos by tasks.registering(Sync::class) {
     from("../../package/contents/photos") { into("photos") }
     from("../../package/contents/ui/images") { into("images"); include("*.png") }
