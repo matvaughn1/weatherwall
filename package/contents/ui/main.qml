@@ -16,8 +16,14 @@ WallpaperItem {
     id: root
 
     // ── Settings ────────────────────────────────────────────────────────────
-    readonly property real lat: configuration.Latitude
-    readonly property real lon: configuration.Longitude
+    // Location: the chosen place, or where this computer is (by IP address)
+    // when "Follow my current location" is on and a lookup has succeeded.
+    readonly property bool followLocation: configuration.FollowLocation === true
+    property var here: null     // { lat, lon, name } from the last lookup
+    readonly property bool usingHere: followLocation && here !== null
+    readonly property real lat: usingHere ? here.lat : configuration.Latitude
+    readonly property real lon: usingHere ? here.lon : configuration.Longitude
+    readonly property string placeName: usingHere ? here.name : configuration.PlaceName
     readonly property bool fahrenheit: configuration.Fahrenheit
     readonly property bool showPatio: configuration.ShowPatio !== false
     readonly property bool photoMode: (configuration.SceneMode || "photos") === "photos"
@@ -390,13 +396,61 @@ WallpaperItem {
             root.clock += dt;
         }
     }
-    Timer { interval: 30000; running: true; repeat: true; onTriggered: root.now = new Date() }
+    // Tick on the minute boundary so the clock in the corner flips on time.
+    Timer {
+        id: minuteTick
+        interval: 60000 - Date.now() % 60000 + 50
+        running: true; repeat: true
+        onTriggered: {
+            root.now = new Date();
+            interval = 60000 - Date.now() % 60000 + 50;   // re-align after sleep / drift
+        }
+    }
     Timer {
         interval: Math.max(5, root.configuration.RefreshMinutes) * 60000
         running: true; repeat: true; triggeredOnStart: true
         onTriggered: root.fetchWeather()
     }
     Timer { id: retry; interval: 120000; onTriggered: root.fetchWeather() }
+    // Follow mode: look up where we are now and then (laptops travel).
+    Timer {
+        id: locateTimer
+        interval: 2 * 3600000
+        running: root.followLocation; repeat: true; triggeredOnStart: true
+        onTriggered: root.locate()
+    }
+    Timer { id: locateRetry; interval: 300000; onTriggered: root.locate() }
+
+    // City-level location from the public IP address: works the same on
+    // Linux, Windows and macOS with no permission prompts. Tries a second
+    // service if the first one fails. Coordinates are rounded to ~1 km so
+    // tiny differences between lookups don't refetch the weather.
+    readonly property var locators: [
+        { url: "https://ipapi.co/json/",
+          read: j => ({ lat: j.latitude, lon: j.longitude, name: j.city }) },
+        { url: "https://ipwho.is/",
+          read: j => (j.success === false ? null : { lat: j.latitude, lon: j.longitude, name: j.city }) }
+    ]
+    function locate(attempt) {
+        const i = attempt || 0;
+        if (i >= locators.length) { locateRetry.restart(); return; }
+        const xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            let r = null;
+            try { if (xhr.status === 200) r = root.locators[i].read(JSON.parse(xhr.responseText)); } catch (e) {}
+            if (!r || !isFinite(Number(r.lat)) || !isFinite(Number(r.lon))) {
+                console.warn("weatherwall: location lookup failed:", root.locators[i].url, xhr.status);
+                root.locate(i + 1);
+                return;
+            }
+            const lat = Math.round(Number(r.lat) * 100) / 100, lon = Math.round(Number(r.lon) * 100) / 100;
+            if (!root.here || root.here.lat !== lat || root.here.lon !== lon || root.here.name !== r.name)
+                root.here = { lat: lat, lon: lon, name: r.name || root.configuration.PlaceName };
+        };
+        xhr.open("GET", locators[i].url);
+        xhr.send();
+    }
     onLatChanged: fetchWeather()
     onLonChanged: fetchWeather()
     onFahrenheitChanged: fetchWeather()
@@ -1287,7 +1341,7 @@ WallpaperItem {
         }
         Text {
             anchors.right: parent.right
-            text: root.configuration.PlaceName + " · " + Qt.formatTime(root.updated, "h:mm AP")
+            text: root.placeName + " · " + Qt.formatTime(root.now, "h:mm AP")
             color: "white"; opacity: 0.7; font.pixelSize: parent.fs * 0.75
         }
     }

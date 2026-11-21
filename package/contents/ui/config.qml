@@ -11,6 +11,7 @@ Kirigami.FormLayout {
     property real cfg_Latitude
     property real cfg_Longitude
     property string cfg_PlaceName
+    property alias cfg_FollowLocation: follow.checked
     property alias cfg_Fahrenheit: fahrenheit.checked
     property alias cfg_ShowInfo: showInfo.checked
     property alias cfg_RefreshMinutes: refresh.value
@@ -30,7 +31,21 @@ Kirigami.FormLayout {
     property alias cfg_UseOwnPhoto: useOwn.checked
     property string cfg_OwnPhoto
 
+    QQC2.CheckBox {
+        id: follow
+        Kirigami.FormData.label: i18n("Where:")
+        text: i18n("Follow my current location")
+        onToggled: if (checked) page.useHere()
+    }
+    QQC2.Label {
+        visible: follow.checked
+        text: i18n("Found from your internet connection and checked every two hours. A VPN can make it show the VPN's city.")
+        wrapMode: Text.WordWrap
+        Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+        opacity: 0.7
+    }
     RowLayout {
+        enabled: !follow.checked
         Kirigami.FormData.label: i18n("Find place:")
         QQC2.TextField {
             id: search
@@ -38,9 +53,15 @@ Kirigami.FormLayout {
             onAccepted: page.lookup()
         }
         QQC2.Button { text: i18n("Search"); onClicked: page.lookup() }
+        QQC2.Button {
+            text: i18n("Use my location")
+            icon.name: "mark-location"
+            onClicked: page.useHere()
+        }
     }
     QQC2.ComboBox {
         id: results
+        enabled: !follow.checked
         visible: count > 0
         textRole: "label"
         model: ListModel { id: resultModel }
@@ -53,7 +74,40 @@ Kirigami.FormLayout {
     }
     QQC2.Label {
         Kirigami.FormData.label: i18n("Location:")
-        text: page.cfg_PlaceName + "  (" + page.cfg_Latitude.toFixed(3) + ", " + page.cfg_Longitude.toFixed(3) + ")"
+        text: page.locateStatus || (page.cfg_PlaceName + "  (" + page.cfg_Latitude.toFixed(3) + ", " + page.cfg_Longitude.toFixed(3) + ")")
+    }
+
+    property string locateStatus: ""
+    // Fill in the place once from where this computer is. It is also what
+    // the wallpaper falls back to if a later lookup fails while following.
+    function useHere() {
+        locateStatus = i18n("Finding your location…");
+        locateHere(function (r) {
+            if (!r) { page.locateStatus = i18n("Couldn't find your location. Search for a place instead."); return; }
+            page.locateStatus = "";
+            resultModel.clear();
+            page.cfg_Latitude = r.lat;
+            page.cfg_Longitude = r.lon;
+            page.cfg_PlaceName = r.name || r.label;
+        });
+    }
+
+    // City-level location from the public IP address (same services the wallpaper uses).
+    function locateHere(done, attempt) {
+        const urls = ["https://ipapi.co/json/", "https://ipwho.is/"];
+        const i = attempt || 0;
+        if (i >= urls.length) { done(null); return; }
+        const xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            let j = null;
+            try { if (xhr.status === 200) j = JSON.parse(xhr.responseText); } catch (e) {}
+            if (!j || j.success === false || !isFinite(Number(j.latitude))) { page.locateHere(done, i + 1); return; }
+            done({ lat: Math.round(j.latitude * 100) / 100, lon: Math.round(j.longitude * 100) / 100,
+                   name: j.city || "", label: [j.city, j.region, j.country_code].filter(x => x).join(", ") });
+        };
+        xhr.open("GET", urls[i]);
+        xhr.send();
     }
 
     function lookup() {

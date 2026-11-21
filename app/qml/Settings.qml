@@ -42,8 +42,23 @@ ApplicationWindow {
             rowSpacing: 8
 
             Heading { text: qsTr("Location") }
+            Name { text: qsTr("Where:") }
+            CheckBox {
+                text: qsTr("Follow my current location")
+                checked: win.config.FollowLocation
+                onToggled: { win.config.FollowLocation = checked; if (checked) win.useHere(); }
+            }
+            Item { visible: win.config.FollowLocation; width: 1; height: 1 }
+            Label {
+                visible: win.config.FollowLocation
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                opacity: 0.7
+                text: qsTr("Found from your internet connection and checked every two hours. A VPN can make it show the VPN's city.")
+            }
             Name { text: qsTr("Find place:") }
             RowLayout {
+                enabled: !win.config.FollowLocation
                 Layout.fillWidth: true
                 TextField {
                     id: search
@@ -52,10 +67,12 @@ ApplicationWindow {
                     onAccepted: win.lookup()
                 }
                 Button { text: qsTr("Search"); onClicked: win.lookup() }
+                Button { text: qsTr("Use my location"); onClicked: win.useHere() }
             }
             Item { visible: results.visible; width: 1; height: 1 }
             ComboBox {
                 id: results
+                enabled: !win.config.FollowLocation
                 Layout.fillWidth: true
                 visible: count > 0
                 textRole: "label"
@@ -69,8 +86,8 @@ ApplicationWindow {
             }
             Name { text: qsTr("Location:") }
             Label {
-                text: win.config.PlaceName + "  (" + Number(win.config.Latitude).toFixed(3) + ", "
-                      + Number(win.config.Longitude).toFixed(3) + ")"
+                text: win.locateStatus || (win.config.PlaceName + "  (" + Number(win.config.Latitude).toFixed(3) + ", "
+                      + Number(win.config.Longitude).toFixed(3) + ")")
             }
             Name { text: qsTr("Units:") }
             CheckBox {
@@ -211,4 +228,37 @@ ApplicationWindow {
                  + encodeURIComponent(search.text.trim()));
         xhr.send();
     }
+
+    property string locateStatus: ""
+    // Fill in the place once from where this computer is (also the fallback while following).
+    function useHere() {
+        locateStatus = qsTr("Finding your location…");
+        locateHere(function (r) {
+            if (!r) { win.locateStatus = qsTr("Couldn't find your location. Search for a place instead."); return; }
+            win.locateStatus = "";
+            resultModel.clear();
+            win.config.Latitude = r.lat;
+            win.config.Longitude = r.lon;
+            win.config.PlaceName = r.name || r.label;
+        });
+    }
+
+    // City-level location from the public IP address (same services the wallpaper uses).
+    function locateHere(done, attempt) {
+        const urls = ["https://ipapi.co/json/", "https://ipwho.is/"];
+        const i = attempt || 0;
+        if (i >= urls.length) { done(null); return; }
+        const xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            let j = null;
+            try { if (xhr.status === 200) j = JSON.parse(xhr.responseText); } catch (e) {}
+            if (!j || j.success === false || !isFinite(Number(j.latitude))) { win.locateHere(done, i + 1); return; }
+            done({ lat: Math.round(j.latitude * 100) / 100, lon: Math.round(j.longitude * 100) / 100,
+                   name: j.city || "", label: [j.city, j.region, j.country_code].filter(x => x).join(", ") });
+        };
+        xhr.open("GET", urls[i]);
+        xhr.send();
+    }
+
 }
