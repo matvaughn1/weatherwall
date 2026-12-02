@@ -5,3 +5,4 @@
 
 bool Desktop::sendToBack(QWindow *, QScreen *) { return false; }
 int Desktop::windowFlags() { return 0; }
+void Desktop::keepAwake() {}

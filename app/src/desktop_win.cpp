@@ -62,6 +62,7 @@ RECT monitorRect(QScreen *screen)
 }
 
 int Desktop::windowFlags() { return Qt::Tool; }      // no taskbar button
+void Desktop::keepAwake() {}
 
 bool Desktop::sendToBack(QWindow *window, QScreen *screen)
 {

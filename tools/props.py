@@ -161,18 +161,40 @@ def flag(h, rng):
 
 
 def hay_bale(h, rng):
-    w = int(h * 1.6)
+    """A square straw bale seen a little from above: lit top, rounded edges,
+    loose straw and two strings."""
+    w = int(h * 1.7)
     X, Y = grid(w, h)
-    u = (X - w / 2) / (w / 2); v = (Y - h / 2) / (h / 2)
-    inside = (np.abs(u) < 1) & (np.abs(v) < 1)
-    n = np.dstack([np.zeros_like(u), np.where(v < -0.6, -1.0, 0.0), np.where(v < -0.6, 0.3, 1.0)])
+    u = (X - w / 2) / (w / 2); v = Y / h                       # v: 0 top .. 1 bottom
+    top = 0.28                                                 # top face share of the height
+    edge = 0.06
+    inside = (np.abs(u) < 1 - edge * 0.5) & (v > 0.02) & (v < 0.99)
+    # round the corners
+    cx = np.clip(np.abs(u) - (1 - edge * 2), 0, None) / (edge * 2)
+    cy = np.clip(np.maximum(0.02 + edge - v, v - (0.99 - edge)), 0, None) / edge
+    inside &= cx * cx + cy * cy < 1
+    face_top = v < top
+    n = np.dstack([u * 0.25, np.where(face_top, -0.9, 0.05), np.where(face_top, 0.45, 1.0)])
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    straw = 0.75 + 0.25 * np.sin(Y * 3.1 + np.sin(X * 0.7) * 3) * np.sin(X * 1.7)
-    base = np.array([0.78, 0.65, 0.35])[None, None, :] * straw[..., None]
-    rgb = shade(n, base, amb=0.45)
-    twine = (np.abs(u - 0.45) < 0.03) | (np.abs(u + 0.45) < 0.03)
-    rgb[twine & inside] *= 0.55
-    return Sprite(down(rgb), down(inside.astype(np.float32)))
+    # straw: random short streaks, mostly along the bale
+    tex = np.ones(X.shape, np.float32)
+    nstr = int(w * h * 0.05 * SS)
+    xs, ys = rng.uniform(0, w, nstr), rng.uniform(0, h, nstr)
+    lens, ang, val = rng.uniform(3, 12, nstr), rng.normal(0, 0.25, nstr), rng.uniform(0.5, 1.3, nstr)
+    for x0, y0, L, an, vv in zip(xs, ys, lens, ang, val):
+        for t in np.linspace(0, L, int(L * SS * 2)):
+            xi, yi = int((x0 + np.cos(an) * t) * SS), int((y0 + np.sin(an) * t) * SS)
+            if 0 <= xi < X.shape[1] and 0 <= yi < X.shape[0]:
+                tex[yi, xi] = vv
+    base = np.array([0.80, 0.68, 0.38])[None, None, :] * tex[..., None]
+    base = np.where(face_top[..., None], base * 1.08, base)
+    rgb = shade(n, base, amb=0.5)
+    rgb *= (1 - 0.25 * np.clip((v - 0.85) / 0.15, 0, 1))[..., None]   # darker at the bottom
+    twine = (np.abs(np.abs(u) - 0.5) < 0.025) & inside
+    rgb[twine] *= 0.5
+    # a few stray straws sticking out of the outline
+    a = inside.astype(np.float32)
+    return Sprite(down(rgb), down(a))
 
 
 def corn_stalks(h, rng):
@@ -298,17 +320,49 @@ def hang_spots(trees, dist, rng, n, H, scale):
 
 
 def wreath(h, rng):
+    """A full evergreen wreath with a red bow and a few berries and cones."""
     w = h
     X, Y = grid(w, h)
     u = (X - w / 2) / (w / 2); v = (Y - h / 2) / (h / 2)
     r = np.sqrt(u * u + v * v)
-    ring = (r > 0.45) & (r < 0.95)
-    tex = 0.6 + 0.4 * np.sin(np.arctan2(v, u) * 40 + r * 30)
-    rgb = np.array([0.08, 0.28, 0.12])[None, None, :] * tex[..., None] * (0.7 + 0.3 * (-v + 1) / 2)[..., None]
+    ang = np.arctan2(v, u)
+    # ragged edges: needles poke out
+    rag = 0.05 * np.sin(ang * 37 + 1.3) * np.sin(ang * 23)
+    ring = (r > 0.42 - rag) & (r < 0.92 + rag)
+    # a rounded ring: lit from the upper left, darker inside and out
+    tube = np.clip(1 - ((r - 0.67) / 0.27) ** 2, 0, 1)
+    nx, ny = (r - 0.67) / 0.27 * u / np.maximum(r, 1e-3), (r - 0.67) / 0.27 * v / np.maximum(r, 1e-3)
+    n = np.dstack([nx, ny, np.sqrt(tube) + 0.05])
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    tex = 0.55 + 0.45 * np.abs(np.sin(ang * 61 + r * 40) * np.sin(ang * 29 - r * 23))
+    base = np.array([0.10, 0.33, 0.14])[None, None, :] * tex[..., None]
+    rgb = shade(n, base, amb=0.40)
     a = ring.astype(np.float32)
-    bow = (np.abs(v - 0.72) < 0.16) & (np.abs(u) < 0.42) | ((v > 0.72) & (v < 1.0) & (np.abs(u) - (v - 0.72) * 0.6 < 0.12) & (np.abs(u) > 0.05))
-    rgb[bow] = (0.75, 0.06, 0.08); a[bow] = 1
-    return Sprite(down(rgb), down(a))
+    glow = np.zeros_like(rgb)
+    # berries and pine cones tucked in
+    for _ in range(int(rng.integers(7, 12))):
+        t = rng.uniform(0, 2 * np.pi); rr = rng.uniform(0.55, 0.8)
+        if np.sin(t) > 0.55:
+            continue                                     # leave room for the bow
+        bx, by = np.cos(t) * rr, np.sin(t) * rr
+        if rng.random() < 0.65:
+            m = (u - bx) ** 2 + (v - by) ** 2 < 0.004
+            rgb[m] = (0.75, 0.04, 0.06); a[m] = 1
+        else:
+            m = ((u - bx) / 0.07) ** 2 + ((v - by) / 0.10) ** 2 < 1
+            rgb[m] = np.array([0.36, 0.22, 0.10]) * (0.7 + 0.3 * np.sin((v[m] - by) * 90)[:, None] ** 2)
+            a[m] = 1
+    # bow at the bottom: two loops, a knot and two tails
+    bu, bv = u, v - 0.78
+    loops = ((np.abs(bu) - 0.22) ** 2 / 0.035 + bv ** 2 / 0.012 < 1)
+    knot = (np.abs(bu) < 0.07) & (np.abs(bv) < 0.08)
+    tails = (bv > 0.02) & (bv < 0.32) & (np.abs(np.abs(bu) - 0.06 - bv * 0.45) < 0.05)
+    bow = loops | knot | tails
+    bn = sphere_normal(np.clip((np.abs(bu) - 0.22) / 0.2, -1, 1), np.clip(bv / 0.12, -1, 1))
+    rgb[bow] = shade(bn, np.array([0.80, 0.06, 0.09])[None, None, :], amb=0.45, spec=0.35, shin=20)[bow]
+    rgb[knot] *= 0.8
+    a[bow] = 1
+    return Sprite(down(rgb), down(a), down(glow))
 
 
 def ghost(h, rng):
@@ -463,6 +517,355 @@ def rooflines(folder, W, H):
     return list(zip(xs, ys))
 
 
+# ── where things go ──────────────────────────────────────────────────────────
+# Real decorating follows the house: a wreath on the door and on the front
+# windows, little trees or pumpkins either side of the door and on the steps,
+# garland along the porch railing, baubles on the low branches of a tree you
+# can reach. Nothing on roofs, nothing in the road, and no pumpkins in the
+# middle of a forest. Doors/windows/steps/railings come from detect.py
+# (OWLv2), ground/road/trees from labels.py (SegFormer).
+GROUND = ("grass", "earth", "field", "land", "flower", "floor", "path", "sidewalk", "stairs", "step",
+          "stairway", "sand", "rug")
+LAWN = ("grass", "earth", "field", "land", "flower")
+FACADE = ("wall", "building", "house", "hovel", "skyscraper", "tower", "door", "screen door", "windowpane",
+          "fence", "column", "railing", "bannister", "awning")
+NOGO = ("road", "dirt track", "runway", "car", "bus", "truck", "van", "water", "sea", "river", "lake",
+        "swimming pool", "person", "bicycle", "minibike", "boat", "sky")
+METRE_K = 0.19            # px per metre per photo height at distance 0, before calibration
+
+
+class Scene:
+    def __init__(self, folder, W, H, maps, built):
+        from labels import labels_for, is_
+        from detect import detections_for
+        self.W, self.H, self.maps, self.built = W, H, maps, built
+        lab = Image.fromarray(labels_for(folder)).resize((W, H), Image.NEAREST)
+        self.L = np.asarray(lab)
+        self.ground = is_(self.L, *GROUND) & (maps["sky"] < 0.4)
+        self.lawn = is_(self.L, *LAWN) & (maps["sky"] < 0.4)
+        self.facade = is_(self.L, *FACADE)
+        self.nogo = is_(self.L, *NOGO) | (maps["water"] > 0.5)
+        self.trees = is_(self.L, "tree", "palm") & (maps["sky"] < 0.5)
+        pw = Image.open(os.path.join(folder, "photo.jpg")).width
+        s = W / pw
+        self.dets = []
+        if built:
+            for d in detections_for(folder):
+                x0, y0, x1, y1 = [v * s for v in d["box"]]
+                self.dets.append(dict(d, box=(x0, y0, x1, y1)))
+        self.k = self.calibrate()
+        self.taken = []                      # boxes already used, so props don't pile up
+
+    def of(self, what, min_score=0.22):
+        return [d for d in self.dets if d["what"] == what and d["score"] >= min_score]
+
+    def dist_in(self, box):
+        x0, y0, x1, y1 = [int(v) for v in box]
+        return float(np.median(self.maps["dist"][max(0, y0):max(y0 + 1, y1), max(0, x0):max(x0 + 1, x1)]))
+
+    def calibrate(self):
+        """Pixels per metre from the doors (about 2.1 m tall) in the photo."""
+        est = []
+        for d in self.of("door", 0.25):
+            x0, y0, x1, y1 = d["box"]
+            if y1 - y0 > 1.3 * (x1 - x0):
+                est.append((y1 - y0) / (2.1 * self.H * (1 - self.dist_in(d["box"])) ** 1.7))
+        return float(np.clip(np.median(est), METRE_K * 0.5, METRE_K * 2)) if est else METRE_K
+
+    def px(self, d, metres):
+        return self.H * self.k * metres * (1 - d) ** 1.7
+
+    def at(self, mask, x, y):
+        x, y = int(np.clip(x, 0, self.W - 1)), int(np.clip(y, 0, self.H - 1))
+        return bool(mask[y, x])
+
+    def free(self, box, pad=0.0):
+        x0, y0, x1, y1 = box
+        for a0, b0, a1, b1 in self.taken:
+            if x0 < a1 + pad and a0 - pad < x1 and y0 < b1 and b0 < y1:
+                return False
+        return True
+
+    def visible(self, sp, x, y, d):
+        """How much of a sprite standing at (x, y) the photo would leave visible."""
+        h, w = sp.a.shape
+        x0, y0 = int(x - w / 2), int(y - h)
+        xs, ys = slice(max(0, x0), min(self.W, x0 + w)), slice(max(0, y0), min(self.H, y0 + h))
+        if xs.start >= xs.stop or ys.start >= ys.stop:
+            return 0.0
+        a = sp.a[ys.start - y0:ys.stop - y0, xs.start - x0:xs.stop - x0]
+        front = (self.maps["dist"][ys, xs] < d - 0.06) & (self.maps["sky"][ys, xs] < 0.5)
+        return float((a * ~front).sum() / max(1e-6, sp.a.sum()))
+
+    def standing_ok(self, x, y):
+        """A spot something can stand on: real ground (or a porch / step), not road."""
+        if not (0 <= x < self.W and 0 <= y < self.H):
+            return False
+        y2 = min(self.H - 1, int(y) + 2)
+        if self.at(self.nogo, x, y2):
+            return False
+        return self.at(self.ground, x, y2) or self.at(self.facade, x, y2)
+
+    def foot(self):
+        """Ground right at the bottom of a house front, fence or wall."""
+        F, G, dist = self.facade, self.ground & ~self.nogo, self.maps["dist"]
+        m = np.zeros_like(G)
+        for k in range(1, 7):
+            above = np.zeros_like(F); above[k:] = F[:-k]
+            same = np.zeros_like(G); same[k:] = np.abs(dist[k:] - dist[:-k]) < 0.05
+            m |= G & above & same
+        return m & (dist < 0.75)
+
+
+def place(sc, layer, alpha, glow, sp, x, y, d, shadow=True, need=0.6, pad=0.15, group=False):
+    h, w = sp.a.shape
+    box = (x - w / 2, y - h, x + w / 2, y)
+    if h < 5 or (not group and not sc.free(box, pad * w)) or sc.visible(sp, x, y, d) < need:
+        return False
+    stamp(layer, alpha, glow, sp, int(x), int(y), d, sc.maps, shadow=shadow)
+    sc.taken.append(box)
+    return True
+
+
+def standing_doors(sc):
+    """Doors whose threshold is visible and on something you can stand on."""
+    out = []
+    for dr in sc.of("door"):
+        x0, y0, x1, y1 = dr["box"]
+        dw, dh = x1 - x0, y1 - y0
+        if dh < 25 or dh < 1.2 * dw or y1 > sc.H - 3:
+            continue
+        xs = np.linspace(x0, x1, 7)
+        if sum(sc.standing_ok(x, y1) for x in xs) >= 3:
+            out.append(dr)
+    return out
+
+
+def flank(sc, dr, make_sprite, metres, layer, alpha, glow, rng, sides=(-1, 1)):
+    """Props either side of a door, sized against the door itself."""
+    x0, y0, x1, y1 = dr["box"]
+    dw, dh = x1 - x0, y1 - y0
+    d = sc.dist_in(dr["box"])
+    h = dh * metres / 2.1
+    n = 0
+    for side in sides:
+        sp = make_sprite(int(h), rng)
+        x = (x0 - sp.a.shape[1] * 0.55 - dw * 0.08) if side < 0 else (x1 + sp.a.shape[1] * 0.55 + dw * 0.08)
+        if sc.standing_ok(x, y1 - 1):
+            n += place(sc, layer, alpha, glow, sp, x, y1, d, pad=0)
+    return n
+
+
+def along_foot(sc, make_sprite, metres, n, spacing_m, layer, alpha, glow, rng, cluster=1):
+    """Props along the bottom of the house fronts (in small groups if cluster > 1)."""
+    m = sc.foot()
+    ys, xs = np.nonzero(m)
+    if not len(xs) or n <= 0:
+        return 0
+    made, spots = 0, []
+    for i in rng.permutation(len(xs))[:n * 200]:
+        x, y = int(xs[i]), int(ys[i])
+        d = sc.maps["dist"][y, x]
+        h = sc.px(d, metres)
+        if h < 7 or any(abs(x - ox) < spacing_m * sc.px(d, 1) and abs(y - oy) < h for ox, oy in spots):
+            continue
+        group = 0
+        for j in range(cluster):
+            hh = h * (rng.uniform(0.75, 1.1) if j else 1)
+            sp = make_sprite(int(hh), rng)
+            gx = x + (j and rng.uniform(0.5, 0.9) * sp.a.shape[1] * rng.choice([-1, 1]))
+            gy = y + (j and rng.uniform(0, 0.15) * hh)
+            if sc.standing_ok(gx, gy - 1):
+                group += place(sc, layer, alpha, glow, sp, gx, gy, d + (0.004 if gy < y else -0.004), group=j > 0)
+        if group:
+            spots.append((x, y))
+            made += 1
+            if made >= n:
+                break
+    return made
+
+
+def on_steps(sc, make_sprite, metres, layer, alpha, glow, rng, per_side=3):
+    """Up each side of detected outdoor steps, the classic pumpkin stair."""
+    made = 0
+    for st in sc.of("steps", 0.25):
+        x0, y0, x1, y1 = st["box"]
+        sw, shh = x1 - x0, y1 - y0
+        if sw < 20 or not sc.standing_ok((x0 + x1) / 2, y1 - 2):
+            continue
+        d = sc.dist_in(st["box"])
+        h = sc.px(d, metres)
+        for side in (0.14, 0.86):
+            for i in range(per_side):
+                t = (i + 0.6) / per_side
+                x = x0 + sw * side
+                y = y1 - shh * t * 0.85
+                sp = make_sprite(int(h * (1 - 0.15 * t)), rng)
+                if sc.at(sc.nogo, x, y):
+                    continue
+                made += place(sc, layer, alpha, glow, sp, x, y, d - 0.01 * t, pad=0)
+    return made
+
+
+def front_windows(sc, max_n=8):
+    """Windows on the nearest house front, big enough to see a wreath on."""
+    doors = sc.of("door")
+    wins = []
+    for wn in sc.of("window", 0.25):
+        x0, y0, x1, y1 = wn["box"]
+        ww, wh = x1 - x0, y1 - y0
+        if ww < 18 or wh < 22 or not (0.35 < ww / wh < 1.6):
+            continue
+        if any(min(x1, b[2]) - max(x0, b[0]) > 0.5 * ww and min(y1, b[3]) - max(y0, b[1]) > 0.5 * wh
+               for b in (dr["box"] for dr in doors)):
+            continue                                 # glass panes of a door
+        wins.append((sc.dist_in(wn["box"]), wn))
+    if not wins:
+        return []
+    near = min(d for d, _ in wins)
+    wins = sorted([w for w in wins if w[0] < near + 0.08], key=lambda w: -(w[1]["box"][2] - w[1]["box"][0]))
+    return [w for _, w in wins[:max_n]]
+
+
+def hang_on_box(sc, box, sp, layer, alpha, glow, frac=0.42):
+    x0, y0, x1, y1 = box
+    d = sc.dist_in(box) - 0.02
+    cx, cy = (x0 + x1) / 2, y0 + (y1 - y0) * frac + sp.a.shape[0] / 2  # frac = wreath centre
+    return place(sc, layer, alpha, glow, sp, cx, cy, d, shadow=False, need=0.8, pad=0)
+
+
+def grounded_trees(sc, max_dist):
+    """Real trees standing on visible ground nearby: (mask, base_y, dist).
+    Leaves out canopies hanging into the picture from above (nobody can reach
+    those) and trees whose foot isn't in view on ground."""
+    from scipy import ndimage
+    m = sc.trees & (sc.maps["dist"] < max_dist)
+    lab, n = ndimage.label(m)
+    out = []
+    for i in range(1, n + 1):
+        comp = lab == i
+        if comp.sum() < 400:
+            continue
+        ys, xs = np.nonzero(comp)
+        base = int(np.percentile(ys, 99))
+        below = [(x, min(sc.H - 1, base + 4)) for x in xs[ys >= base - 2][::7]]
+        on_ground = base >= sc.H - 6 or np.mean([sc.at(sc.ground | sc.facade, x, y) and not sc.at(sc.nogo, x, y)
+                                                   for x, y in below]) > 0.35
+        if on_ground:
+            out.append((comp, base, float(np.median(sc.maps["dist"][comp]))))
+    out.sort(key=lambda t: -t[0].sum())
+    return out
+
+
+def decorate_trees(sc, layer, alpha, glow, rng, n_trees, theme_prob=0.5):
+    """Baubles on the branches a person could reach, spread over the tree."""
+    made = 0
+    for comp, base, d in grounded_trees(sc, 0.5 if sc.built else 0.35)[:n_trees]:
+        reach = sc.px(d, 2.4)
+        lo = sc.px(d, 0.5)
+        band = comp.copy()
+        band[:max(0, int(base - reach))] = False
+        band[int(max(0, base - lo)):] = False
+        size = max(6, sc.px(d, 0.22))
+        if band.sum() < size * size * 4:
+            continue
+        theme = ORNAMENT_COLOURS[rng.integers(0, len(ORNAMENT_COLOURS))] if rng.random() < theme_prob else None
+        n = int(np.clip(band.sum() / (size * size * 9), 4, 18))
+        spots_ = hang_spots(band, sc.maps["dist"] * 0 + d, rng, n, sc.H, size / sc.H / (1 - d) ** 1.7)
+        for x, y, h in spots_:
+            sp = ornament(int(h), rng, theme if theme is not None and rng.random() < 0.8 else None)
+            made += place(sc, layer, alpha, glow, sp, x, y + int(h), d - 0.03, shadow=False, need=0.85, pad=0)
+    return made
+
+
+def ghosts_in_trees(sc, layer, alpha, glow, rng, n):
+    """Sheet ghosts hanging under the low branches of a nearby tree."""
+    made = 0
+    for comp, base, d in grounded_trees(sc, 0.5):
+        edge = comp.copy()
+        edge[:-1] &= ~sc.trees[1:]                         # underside of the leaves
+        edge[:max(0, int(base - sc.px(d, 3.6)))] = False
+        edge[int(max(0, base - sc.px(d, 1.6))):] = False
+        ys, xs = np.nonzero(edge)
+        h = sc.px(d, 0.9)
+        if h < 12:
+            continue
+        for i in rng.permutation(len(xs))[:400]:
+            x, y = int(xs[i]), int(ys[i])
+            if sc.at(sc.trees, x, y + h * 0.5):
+                continue                                   # hanging into air, not into leaves
+            made += place(sc, layer, alpha, glow, ghost(int(h), rng), x, y + h, d - 0.02,
+                          shadow=False, need=0.85, pad=1.0)
+            if made >= n:
+                return made
+    return made
+
+
+def railings(sc, min_ratio=2.2):
+    """Confident railing detections that really sit on a structure (the
+    detector also calls hedges and long grass "railings")."""
+    out = []
+    for r in sc.of("railing", 0.3):
+        x0, y0, x1, y1 = r["box"]
+        if not (x1 - x0 > min_ratio * (y1 - y0) and x1 - x0 > 40 and sc.dist_in(r["box"]) < 0.7):
+            continue
+        sl = (slice(int(y0), max(int(y0) + 1, int(y1))), slice(int(x0), max(int(x0) + 1, int(x1))))
+        if sc.facade[sl].mean() > 0.4 and (sc.trees[sl] | sc.lawn[sl]).mean() < 0.3:
+            out.append(r)
+    return out
+
+
+def draw_garland(layer, alpha, glow, p0, p1, thick, rng, bulbs=True):
+    """Evergreen garland swagged between posts, red bows where it's tied."""
+    (x0, y0), (x1, y1) = p0, p1
+    H, Wd = alpha.shape
+    L = max(1.0, np.hypot(x1 - x0, y1 - y0))
+    nsw = max(1, int(round(L / (thick * 9))))
+    pal = [(1.0, 0.15, 0.1), (1.0, 0.75, 0.25), (0.2, 0.9, 0.3), (0.35, 0.5, 1.0)]
+    for k in range(nsw):
+        a, b = k / nsw, (k + 1) / nsw
+        ax, ay = x0 + (x1 - x0) * a, y0 + (y1 - y0) * a
+        bx, by = x0 + (x1 - x0) * b, y0 + (y1 - y0) * b
+        sag = (bx - ax) * 0.18 + thick
+        for s in np.linspace(0, 1, int(abs(bx - ax) * 2) + 8):
+            cx, cy = ax + (bx - ax) * s, ay + (by - ay) * s + 4 * sag * s * (1 - s) * 0.6
+            r = thick * (0.5 + rng.uniform(0, 0.25))
+            for _ in range(3):                       # a fluffy rope of needles
+                px_, py_ = cx + rng.normal(0, r * 0.4), cy + rng.normal(0, r * 0.35)
+                xi, yi = int(px_), int(py_)
+                rr = max(1, int(r * 0.55))
+                ys_, xs_ = slice(max(0, yi - rr), min(H, yi + rr + 1)), slice(max(0, xi - rr), min(Wd, xi + rr + 1))
+                if ys_.start >= ys_.stop or xs_.start >= xs_.stop:
+                    continue
+                g = rng.uniform(0.6, 1.0)
+                layer[ys_, xs_] = np.array([0.07, 0.24, 0.10]) * g
+                alpha[ys_, xs_] = 1
+            if bulbs and rng.random() < 0.06:
+                xi, yi = int(cx + rng.normal(0, r * 0.3)), int(cy + rng.normal(0, r * 0.3))
+                if 0 <= xi < Wd and 0 <= yi < H:
+                    c = np.array(pal[rng.integers(0, len(pal))])
+                    rb = max(1, int(thick * 0.18))
+                    layer[max(0, yi - rb):yi + rb + 1, max(0, xi - rb):xi + rb + 1] = c * 0.8 + 0.2
+                    glow[max(0, yi - rb):yi + rb + 1, max(0, xi - rb):xi + rb + 1] = c * 2
+        # bow at the tie point
+        for bxp, byp in ((ax, ay),) + (((bx, by),) if k == nsw - 1 else ()):
+            yy, xx = np.mgrid[-int(thick * 1.6):int(thick * 1.6) + 1, -int(thick * 1.6):int(thick * 1.6) + 1]
+            u, v = xx / (thick * 1.3), yy / (thick * 1.3)
+            m = ((np.abs(u) - 0.55) ** 2 + (v * 1.5) ** 2 < 0.2) | ((np.abs(u) < 0.18) & (np.abs(v) < 0.2)) \
+                | ((v > 0.1) & (v < 1.1) & (np.abs(np.abs(u) - 0.15 - v * 0.25) < 0.12))
+            X, Y = (xx + int(bxp)), (yy + int(byp))
+            ok = m & (X >= 0) & (X < Wd) & (Y >= 0) & (Y < H)
+            shade_ = 0.75 + 0.25 * np.cos(u * 2)
+            layer[Y[ok], X[ok]] = np.array([0.78, 0.05, 0.08])[None, :] * shade_[ok][:, None]
+            alpha[Y[ok], X[ok]] = 1
+
+
+def railing_line(r):
+    x0, y0, x1, y1 = r["box"]
+    yt = y0 + (y1 - y0) * 0.06
+    return (x0 + 2, yt), (x1 - 2, yt), (y1 - y0)
+
+
 def make(folder, holiday, scene, seed):
     photo = Image.open(os.path.join(folder, "photo.jpg"))
     W = min(W_MAX, photo.width)
@@ -473,71 +876,99 @@ def make(folder, holiday, scene, seed):
     alpha = np.zeros((H, W), np.float32)
     glow = np.zeros((H, W, 3), np.float32)
     built = scene != "wild"
-    dist = maps["dist"]
-    solid = (maps["sky"] < 0.3) & (maps["water"] < 0.3)
-    ground = (maps["ground"] > 0.6) & solid & (dist < 0.8) & (maps["up"] > 0.3)
-    wall = solid & (maps["ground"] < 0.2) & (maps["up"] < 0.15) & (maps["plants"] < 0.2) & (dist < 0.6)
-    trees = solid & (maps["plants"] > 0.6) & (dist < 0.5)
-    n_scale = 1.0 if built else 0.35
+    sc = Scene(folder, W, H, maps, built)
+    if not built:
+        holiday = None          # wild places stay wild: no pumpkins in the forest
+    doors = standing_doors(sc)
+    args = (layer, alpha, glow)
 
-    def ground_props(fn, n, scale, spacing=1.2, **kw):
-        for x, y, h in spots(ground, dist, rng, max(1, int(n * n_scale)), spacing, H, scale, sky=maps["sky"]):
-            stamp(layer, alpha, glow, fn(int(h), rng, **kw) if kw else fn(int(h), rng), x, y, dist[y, x], maps)
-
-    if holiday == "halloween":
-        ground_props(pumpkin, 10, 0.10, carved=False)
-        ground_props(pumpkin, 8, 0.10, carved=True)
-        if built:
-            branches = trees & (dist > 0.2) & (np.arange(H)[:, None] < H * 0.75)
-            for x, y, h in spots(branches, dist, rng, 4, 3.0, H, 0.11):
-                stamp(layer, alpha, glow, ghost(int(h), rng), x, y + int(h * 0.9), dist[y, x], maps, shadow=False)
-    elif holiday == "thanksgiving":
-        ground_props(pumpkin, 9, 0.09)
-        ground_props(hay_bale, 3, 0.12, spacing=2.0)
-        if built:
-            ground_props(corn_stalks, 3, 0.26, spacing=2.0)
-    elif holiday == "christmas":
+    if holiday == "christmas":
         pal = [(1.0, 0.15, 0.1), (1.0, 0.75, 0.25), (0.2, 0.9, 0.3), (0.35, 0.5, 1.0)]
-        ground_props(lambda h, r: xmas_tree(h, r, pal), 3 if built else 1, 0.30, spacing=2.5)
+        tree = lambda h, r: xmas_tree(h, r, pal)
         if built:
-            for x, y, h in spots(wall, dist, rng, 4, 4.0, H, 0.07):
-                stamp(layer, alpha, glow, wreath(int(h), rng), x, y, dist[y, x], maps, shadow=False)
-        # baubles hung in the photo's own trees (nearby ones; a few in the wild)
-        # real trees and shrubs only: not grass or the ground plants grow on
-        decorated = trees & (maps["ground"] < 0.25) & (maps["up"] < 0.5) & (dist < (0.45 if built else 0.3))
-        theme = None if rng.random() < 0.6 else ORNAMENT_COLOURS[rng.integers(0, 3)]  # some trees one colour
-        for x, y, h in hang_spots(decorated, dist, rng, 16 if built else 6, H, 0.045):
-            sp = ornament(int(h), rng, theme if theme is not None and rng.random() < 0.8 else None)
-            stamp(layer, alpha, glow, sp, x, y + int(h), dist[y, x] - 0.03, maps, shadow=False)
-    elif holiday == "july4":
-        ground_props(flag, 5, 0.22, spacing=2.0)
-    elif holiday == "oktoberfest":
-        if built:
-            ground_props(barrel, 3, 0.12, spacing=2.0)
+            for dr in sc.of("door"):
+                x0, y0, x1, y1 = dr["box"]
+                if y1 - y0 > 1.2 * (x1 - x0):
+                    hang_on_box(sc, dr["box"], wreath(int(min(0.5 * (x1 - x0), 0.25 * (y1 - y0))), rng), *args, frac=0.18)
+            for wn in front_windows(sc):
+                x0, y0, x1, y1 = wn["box"]
+                hang_on_box(sc, wn["box"], wreath(int(min(0.5 * (x1 - x0), 0.36 * (y1 - y0))), rng), *args, frac=0.5)
+            for dr in doors:
+                flank(sc, dr, tree, 1.5, *args, rng)
+            along_foot(sc, tree, 1.4, 2 - min(2, len(doors)), 4.0, *args, rng)
+            for r in railings(sc):
+                p0, p1, rh = railing_line(r)
+                draw_garland(layer, alpha, glow, p0, p1, max(2.0, rh * 0.09), rng)
+        decorate_trees(sc, layer, alpha, glow, rng, 2 if built else 1)
+    elif built and holiday == "halloween":
+        for dr in doors:
+            flank(sc, dr, lambda h, r: pumpkin(h, r, carved=True), 0.42, *args, rng)
+        on_steps(sc, lambda h, r: pumpkin(h, r, carved=rng.random() < 0.5), 0.38, *args, rng)
+        along_foot(sc, lambda h, r: pumpkin(h, r, carved=rng.random() < 0.4), 0.36, 4, 3.0, *args, rng, cluster=3)
+        ghosts_in_trees(sc, *args, rng, 3)
+    elif built and holiday == "thanksgiving":
+        for dr in doors:
+            flank(sc, dr, pumpkin, 0.42, *args, rng)
+        on_steps(sc, pumpkin, 0.36, *args, rng, per_side=2)
+        along_foot(sc, hay_bale, 0.5, 2, 5.0, *args, rng)
+        along_foot(sc, pumpkin, 0.34, 4, 2.5, *args, rng, cluster=3)
+    elif built and holiday == "july4":
+        for dr in doors:
+            flank(sc, dr, flag, 1.6, *args, rng, sides=(rng.choice([-1, 1]),))
+        along_foot(sc, flag, 1.3, 3, 4.0, *args, rng)
+    elif built and holiday == "oktoberfest":
+        for dr in doors:
+            flank(sc, dr, barrel, 0.9, *args, rng, sides=(rng.choice([-1, 1]),))
+        along_foot(sc, barrel, 0.9, 2, 4.0, *args, rng)
     elif holiday == "easter":
-        ground_props(egg, 26, 0.07, spacing=1.0)
+        # an egg hunt: eggs hidden on the lawn, nearer ones more likely
+        eggs_mask = sc.lawn & ~sc.nogo & (maps["dist"] < (0.6 if built else 0.4))
+        ys, xs = np.nonzero(eggs_mask)
+        made = 0
+        for i in rng.permutation(len(xs))[:6000]:
+            x, y = int(xs[i]), int(ys[i])
+            d = maps["dist"][y, x]
+            h = sc.px(d, 0.22)
+            if h < 6:
+                continue
+            made += place(sc, layer, alpha, glow, egg(int(h), rng), x, y, d, pad=1.5)
+            if made >= (22 if built else 10):
+                break
 
     bunting = {"july4": ([(0.72, 0.08, 0.12), (0.93, 0.93, 0.9), (0.12, 0.18, 0.5)], "pennant"),
                "oktoberfest": ([(0.15, 0.40, 0.80), (0.93, 0.93, 0.92)], "pennant"),
                "valentine": ([(0.80, 0.08, 0.18), (0.98, 0.55, 0.70), (0.95, 0.90, 0.92)], "heart"),
                "stpatrick": ([(0.10, 0.55, 0.20), (0.93, 0.93, 0.9), (0.95, 0.55, 0.12)], "shamrock")}
     if built and holiday in bunting:
-        pts = rooflines(folder, W, H)
+        cols, kind = bunting[holiday]
+        # porch and balcony railings first: that's where bunting really goes
+        for r in railings(sc):
+            p0, p1, rh = railing_line(r)
+            d = sc.dist_in(r["box"])
+            draw_bunting(layer, alpha, p0, p1, cols, max(5, min(rh * 0.45, sc.px(d, 0.3))), rng, kind)
+        # decor.png also has the bulbs in shrubs: keep only real roof edges
+        # (house just below, not foliage or lawn)
+        pts = [(x, y) for x, y in rooflines(folder, W, H)
+               if sc.at(sc.facade, x, y + 4) and not sc.at(sc.trees | sc.lawn | sc.nogo, x, y + 4)
+               and not sc.at(sc.trees, x, y) and maps["sky"][max(0, y - 6), x] > 0.5]
         if len(pts) > 10:
-            idx = rng.permutation(len(pts))
             made = 0
-            for i in idx[:400]:
+            for i in rng.permutation(len(pts))[:400]:
                 x0, y0 = pts[i]
-                d0 = dist[min(H - 1, y0 + 3), x0]
-                span = size_at(d0, H, 1.0) * rng.uniform(0.6, 1.2)
-                cands = [(x, y) for x, y in pts[::7] if span * 0.5 < abs(x - x0) < span and abs(y - y0) < span * 0.25]
+                d0 = maps["dist"][min(H - 1, y0 + 3), x0]
+                if d0 > 0.6:
+                    continue                                   # only the nearer houses
+                span = sc.px(d0, 6.0) * rng.uniform(0.7, 1.2)
+                cands = [(x, y) for x, y in pts[::7] if span * 0.5 < abs(x - x0) < span and abs(y - y0) < span * 0.15]
                 if not cands:
                     continue
                 x1, y1 = cands[rng.integers(0, len(cands))]
-                cols, kind = bunting[holiday]
-                draw_bunting(layer, alpha, (x0, y0 + 2), (x1, y1 + 2), cols, max(5, span * 0.07), rng, kind)
+                line = [(int(x0 + (x1 - x0) * t), int(y0 + 2 + (y1 - y0) * t)) for t in np.linspace(0, 1, 40)]
+                if np.mean([sc.at(sc.trees, x, y) for x, y in line]) > 0.05:
+                    continue                                   # would run through a tree
+                draw_bunting(layer, alpha, (x0, y0 + 2), (x1, y1 + 2), cols, max(5, sc.px(d0, 0.35)), rng, kind)
                 made += 1
-                if made >= 3:
+                if made >= 2:
                     break
 
     out_a = (np.clip(alpha, 0, 1) * 255 + 0.5).astype(np.uint8)
@@ -566,3 +997,4 @@ if __name__ == "__main__":
         seed = sum(map(ord, os.path.basename(d)))
         done = {hol: make(d, hol, scene, seed + i) for i, hol in enumerate(HOLIDAYS) if not only or hol in only}
         print(os.path.basename(d), done, flush=True)
+

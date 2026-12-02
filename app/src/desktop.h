@@ -9,4 +9,7 @@ namespace Desktop {
 bool sendToBack(QWindow *window, QScreen *screen);
 // Extra window flags this platform wants for a wallpaper window
 int windowFlags();
+// Stop the OS throttling a background app's timers (macOS App Nap), so the
+// clock and animations keep time while the app has no focused window.
+void keepAwake();
 }

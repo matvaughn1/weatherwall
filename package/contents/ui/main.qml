@@ -394,6 +394,10 @@ WallpaperItem {
             root.windOffset = Qt.vector2d(root.windOffset.x - root.windX * speed * dt,
                                           root.windOffset.y - root.windZ * speed * dt);
             root.clock += dt;
+            // keep the corner clock on the minute even if the OS delayed the
+            // minute timer (macOS App Nap, sleep/wake)
+            if (Math.floor(t / 60000) !== Math.floor(root.now.getTime() / 60000))
+                root.now = new Date();
         }
     }
     // Tick on the minute boundary so the clock in the corner flips on time.

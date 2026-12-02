@@ -8,6 +8,18 @@
 
 int Desktop::windowFlags() { return 0; }   // not Qt::Tool: tool windows hide when the app isn't active
 
+// A menu-bar-only app with nothing focused gets App Nap: its timers are
+// coalesced and delayed by minutes, so the corner clock fell behind. Holding
+// an activity stops that (the display and system can still sleep).
+void Desktop::keepAwake()
+{
+    static id<NSObject> activity = nil;
+    if (!activity)
+        activity = [[[NSProcessInfo processInfo]
+            beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep
+                              reason:@"Live wallpaper: clock and weather animation"] retain];   // held for the app's life (no ARC here)
+}
+
 // The NSScreen matching a QScreen (Qt: top-left origin; Cocoa: bottom-left)
 static NSScreen *nsScreenFor(QScreen *screen, NSWindow *w)
 {

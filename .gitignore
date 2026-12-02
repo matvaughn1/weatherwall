@@ -7,3 +7,4 @@ appletsrc.backup*
 *.tar.gz
 *.zip
 *.dmg
+tools/.cache/

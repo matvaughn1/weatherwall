@@ -194,6 +194,7 @@ int main(int argc, char *argv[])
     app.setOrganizationDomain("matvaughn.com");
     app.setApplicationName("Live Weather");
     app.setQuitOnLastWindowClosed(false);
+    Desktop::keepAwake();
     app.setWindowIcon(QIcon(":/icons/tray.png"));
     QQuickStyle::setStyle("Fusion");                    // follows the system's light/dark colours everywhere
 
